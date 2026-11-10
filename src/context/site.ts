@@ -15,6 +15,10 @@ if (!domain) {
     throw 'Not target'
 }
 
+export function isSiteRequest(url: URL): boolean {
+    return site.supportedDomains.some((d) => url.hostname === d || url.hostname.endsWith('.' + d))
+}
+
 // Violentmonkey 的 GM_* API（含跨页 GM_addValueChangeListener）与本项目所需能力兼容；
 // 管理器差异（GM_download 文件名/下载模式）在 downloadPath 与 envCheck 内归一。
 switch (GM_info.scriptHandler) {

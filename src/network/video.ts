@@ -13,7 +13,7 @@ import { apiUrl } from '../context/site'
 async function getCommentData(id: string, commentID?: string, page: number = 0): Promise<Iwara.IPage<Iwara.Comment>> {
     const query = new URLSearchParams({ page: String(page) })
     if (!isNullOrUndefined(commentID) && !commentID.isEmpty()) query.set('parent', commentID)
-    return (await (await unlimitedFetch(apiUrl(`/video/${id}/comments`, query), { headers: await getAuth() }, { native: true })).json()) as Iwara.IPage<Iwara.Comment>
+    return (await (await unlimitedFetch(apiUrl(`/video/${id}/comments`, query), { headers: await getAuth() })).json()) as Iwara.IPage<Iwara.Comment>
 }
 async function getCommentDatas(id: string, commentID?: string): Promise<Iwara.Comment[]> {
     let comments: Iwara.Comment[] = []
@@ -56,7 +56,6 @@ export async function parseVideoInfo(info: VideoInfo): Promise<FullVideoInfo | P
                             headers: await getAuth()
                         },
                         {
-                            native: true,
                             retry: true,
                             maxRetries: 3,
                             failStatus: [403, 404],
@@ -183,7 +182,7 @@ export async function parseVideoInfo(info: VideoInfo): Promise<FullVideoInfo | P
                 FileName = RAW.file.name
                 Size = RAW.file.size
                 // 拉取文件源列表并按配置优先级降序排序（优先级缺失的源视作 0）
-                const sourceResponse = await unlimitedFetch(RAW.fileUrl, { headers: await getAuth(RAW.fileUrl) }, { native: true })
+                const sourceResponse = await unlimitedFetch(RAW.fileUrl, { headers: await getAuth(RAW.fileUrl) })
                 const VideoFileSource = ((await sourceResponse.json()) as Iwara.Source[]).sort((a, b) => (!isNullOrUndefined(config.priority[b.name]) ? config.priority[b.name] : 0) - (!isNullOrUndefined(config.priority[a.name]) ? config.priority[a.name] : 0))
                 if (isNullOrUndefined(VideoFileSource) || !(VideoFileSource instanceof Array) || VideoFileSource.length < 1) throw new Error('No available video source')
                 DownloadQuality = config.checkPriority ? config.downloadPriority : VideoFileSource[0].name

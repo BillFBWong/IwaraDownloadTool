@@ -67,14 +67,14 @@ export async function verifyLogin(force = false): Promise<boolean> {
         res = await unlimitedFetch(apiUrl('/user'), {
                 method: 'GET',
                 headers: await getAuth()
-            }, { native: true })
+            })
         if (!res.ok) {
             // accessToken 可能已过期：刷新后重试一次
             await refreshToken().catch(() => undefined)
             res = await unlimitedFetch(apiUrl('/user'), {
                     method: 'GET',
                     headers: await getAuth()
-            }, { native: true })
+            })
         }
     } catch (error) {
         // 网络异常：无法断定凭据失效，不清理本地 token，按未验证处理
@@ -114,7 +114,7 @@ export async function refreshToken(): Promise<string> {
                 headers: {
                     Authorization: `Bearer ${refreshToken}`
                 }
-        }, { native: true })
+        })
 
         if (!res.ok) {
             throw new Error(`Refresh token failed with status: ${res.status}`)

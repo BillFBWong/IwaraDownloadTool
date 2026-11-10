@@ -12,6 +12,7 @@ import { isNullOrUndefined } from './core/env'
 import { i18nList } from './i18n'
 import { config, Config } from './core/config'
 import { originalAddEventListener } from './core/hijack'
+import { setNativeRequestMatcher } from './core/extension'
 import { runMigrations } from './core/migration'
 import { GM_KEY_IS_DEBUG, GM_KEY_IS_FIRST_RUN, GM_KEY_VERSION } from './core/constants'
 import { setPlaceholderResolver } from './core/i18nRuntime'
@@ -19,7 +20,7 @@ import { setReportSink } from './core/notify'
 import { getPageType } from './core/browserEnv'
 import { installPlatformHooks, onNodeAdded, onNodeRemoved, onHistoryChange } from './core/platformHooks'
 import { on } from './core/events'
-import './context/site' // 环境守卫（domain/scriptHandler：'Not target'/封杀 Via）加载期求值
+import { isSiteRequest } from './context/site' // 环境守卫（domain/scriptHandler：'Not target'/封杀 Via）加载期求值
 import { selectList, pageSelectButtons, getSelectButton, updateButtonState } from './context/selection'
 import { installSelectionShortcuts } from './features/selection'
 import { check } from './network/envCheck'
@@ -39,6 +40,8 @@ import { injectFriendApproveButton } from './features/friendRequests'
 import { registerInjectionRule } from './core/injectionWatcher'
 import { firstRun, showGuideOverlay, showNoticeToast, promoteAuthor, setOnboardingActions } from './features/onboarding'
 import { exposeDebugTools } from './features/debugExpose'
+
+setNativeRequestMatcher(isSiteRequest)
 
 // fetch 拦截器：保持原模块顶层副作用时机（早于站点请求发出）
 unsafeWindow.fetch = createInterceptedFetch()
