@@ -65,16 +65,16 @@ export async function verifyLogin(force = false): Promise<boolean> {
     let res: Response | undefined
     try {
         res = await unlimitedFetch(apiUrl('/user'), {
-            method: 'GET',
-            headers: await getAuth()
-        })
+                method: 'GET',
+                headers: await getAuth()
+            }, { native: true })
         if (!res.ok) {
             // accessToken 可能已过期：刷新后重试一次
             await refreshToken().catch(() => undefined)
             res = await unlimitedFetch(apiUrl('/user'), {
-                method: 'GET',
-                headers: await getAuth()
-            })
+                    method: 'GET',
+                    headers: await getAuth()
+            }, { native: true })
         }
     } catch (error) {
         // 网络异常：无法断定凭据失效，不清理本地 token，按未验证处理
@@ -110,11 +110,11 @@ export async function refreshToken(): Promise<string> {
     const oldAccessToken = localStorage.getItem(LS_KEY_ACCESS_TOKEN)
     try {
         const res = await unlimitedFetch(apiUrl('/user/token'), {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${refreshToken}`
-            }
-        })
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${refreshToken}`
+                }
+        }, { native: true })
 
         if (!res.ok) {
             throw new Error(`Refresh token failed with status: ${res.status}`)
@@ -145,13 +145,11 @@ export async function refreshToken(): Promise<string> {
  * 获取请求认证头信息
  * @async
  * @param {string} [url] - 可选URL参数，用于生成X-Version头
- * @returns 包含Cookie和Authorization的请求头对象
+ * @returns 包含 Authorization 和签名的请求头对象
  */
-export async function getAuth(url?: string): Promise<{ Cooike: string; Authorization: string } & { 'X-Version': string }> {
+export async function getAuth(url?: string): Promise<{ Authorization: string } & { 'X-Version': string }> {
     return prune({
-        Referer: `${window.location.origin}/`,
         Accept: 'application/json',
-        Cooike: unsafeWindow.document.cookie,
         Authorization: isLoggedIn() ? `Bearer ${localStorage.getItem(LS_KEY_ACCESS_TOKEN) ?? (await refreshToken())}` : undefined,
         'X-Version': !isNullOrUndefined(url) && !url.isEmpty() ? await getXVersion(url) : undefined,
         'X-Site': unsafeWindow.location.hostname

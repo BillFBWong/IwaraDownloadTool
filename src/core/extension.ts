@@ -34,10 +34,11 @@ function gmFetch(url: string, init: RequestInit): Promise<Response> {
 /**
  * 通用增强版 fetch，支持跨域请求与自动重试。
  *
- * - 同源请求走原生 fetch，跨域自动切换 GM_xmlhttpRequest
+ * - 同源或指定 native 的请求走原生 fetch，其他跨域请求走 GM_xmlhttpRequest
  * - 可选自动重试，可配置成功/失败状态码
  *
  * @param retryOptions.force - 强制使用 GM_xmlhttpRequest
+ * @param retryOptions.native - 使用原生 fetch
  * @param retryOptions.retry - 启用自动重试
  * @param retryOptions.maxRetries - 最大重试次数（默认 3）
  * @param retryOptions.retryDelay - 重试间隔毫秒（默认 3000）
@@ -48,6 +49,7 @@ function gmFetch(url: string, init: RequestInit): Promise<Response> {
  */
 export interface FetchRetryOptions {
     force?: boolean
+    native?: boolean
     retry?: boolean
     maxRetries?: number
     retryDelay?: number
@@ -62,11 +64,11 @@ export const unlimitedFetch = async (
     init: RequestInit = {},
     retryOptions?: FetchRetryOptions
 ): Promise<Response> => {
-    const { force = false, retry = false, maxRetries = 3, retryDelay = 3000, successStatus = [200, 201], failStatus = [403, 404], onRetry, onFail } = retryOptions ?? {}
+    const { force = false, native = false, retry = false, maxRetries = 3, retryDelay = 3000, successStatus = [200, 201], failStatus = [403, 404], onRetry, onFail } = retryOptions ?? {}
 
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    const useGM = force || new URL(url).hostname !== unsafeWindow.location.hostname
-    const execFetch = () => (useGM ? gmFetch(url, init) : originalFetch(input, init))
+    const useGM = force || (!native && new URL(url).hostname !== unsafeWindow.location.hostname)
+    const execFetch = () => (useGM ? gmFetch(url, init) : originalFetch.call(unsafeWindow, input, init))
 
     // 未启用重试：一次请求直接返回
     if (!retry) return execFetch()
