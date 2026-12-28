@@ -1,3 +1,9 @@
+let fetchMock: typeof fetch = () => Promise.resolve(new Response())
+
+export function setFetchMock(mock: typeof fetch = () => Promise.resolve(new Response())): void {
+    fetchMock = mock
+}
+
 (globalThis as any).unsafeWindow = {
     location: {
         protocol: 'https:',
@@ -5,7 +11,9 @@
         href: 'https://test.com/',
         pathname: '/'
     },
-    fetch: () => Promise.resolve(new Response()),
+    fetch(...args: Parameters<typeof fetch>) {
+        return fetchMock.apply(this, args)
+    },
     history: { pushState: () => { }, replaceState: () => { } },
     console: globalThis.console, // 透传真 console（log.ts 绕劫持输出时行为与 Node 一致）
     Node: { prototype: { appendChild: () => { }, removeChild: () => { } } },
