@@ -62,19 +62,13 @@ export async function verifyLogin(force = false): Promise<boolean> {
         return false
     }
 
-    let res: Response | undefined
+    const checkUser = async () => unlimitedFetch(apiUrl('/user'), { method: 'GET', headers: await getAuth() })
+    let res: Response
     try {
-        res = await unlimitedFetch(apiUrl('/user'), {
-            method: 'GET',
-            headers: await getAuth()
-        })
-        if (!res.ok) {
-            // accessToken 可能已过期：刷新后重试一次
-            await refreshToken().catch(() => undefined)
-            res = await unlimitedFetch(apiUrl('/user'), {
-                method: 'GET',
-                headers: await getAuth()
-            })
+        res = await checkUser()
+        if (res.status === 401) {
+            await requestAccessToken()
+            res = await checkUser()
         }
     } catch (error) {
         // 网络异常：无法断定凭据失效，不清理本地 token，按未验证处理
@@ -83,7 +77,7 @@ export async function verifyLogin(force = false): Promise<boolean> {
         return false
     }
 
-    if (!res.ok) {
+    if (res.status === 401) {
         // 刷新后仍被拒绝：凭据已彻底失效，清理本地状态
         log.warn('Login credential rejected by server, clearing local credentials')
         localStorage.removeItem(LS_KEY_TOKEN)
@@ -94,12 +88,8 @@ export async function verifyLogin(force = false): Promise<boolean> {
     return res.ok
 }
 
-/**
- * 刷新Iwara.tv的访问令牌
- * @async
- * @returns {Promise<string>} 返回新的访问令牌或回退到配置中的授权令牌
- */
-export async function refreshToken(): Promise<string> {
+/** 刷新失败时直接抛出异常，避免用旧凭据判断登录是否失效。 */
+export async function requestAccessToken(): Promise<string> {
     const { authorization } = config
     if (!isLoggedIn()) throw new Error(`Refresh token failed: Not logged in`)
     const refreshToken = localStorage.getItem(LS_KEY_TOKEN) ?? authorization
@@ -107,30 +97,29 @@ export async function refreshToken(): Promise<string> {
         throw new Error(`Refresh token failed: no refresh token`)
     }
 
+    const res = await unlimitedFetch(apiUrl('/user/token'), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${refreshToken}` }
+    })
+
+    if (!res.ok) throw new Error(`Refresh token failed with status: ${res.status}`)
+
+    const { accessToken } = await res.json()
+    if (typeof accessToken !== 'string' || !accessToken.trim()) throw new Error('No access token in response')
+
+    if (localStorage.getItem(LS_KEY_ACCESS_TOKEN) !== accessToken) {
+        localStorage.setItem(LS_KEY_ACCESS_TOKEN, accessToken)
+    }
+    return accessToken
+}
+
+/** 允许刷新失败时回退到已有的访问令牌。 */
+export async function refreshToken(): Promise<string> {
     const oldAccessToken = localStorage.getItem(LS_KEY_ACCESS_TOKEN)
     try {
-        const res = await unlimitedFetch(apiUrl('/user/token'), {
-            method: 'POST',
-            headers: {
-                Authorization: `Bearer ${refreshToken}`
-            }
-        })
-
-        if (!res.ok) {
-            throw new Error(`Refresh token failed with status: ${res.status}`)
-        }
-
-        const { accessToken } = await res.json()
-        if (!accessToken) {
-            throw new Error(`No access token in response`)
-        }
-
-        if (!oldAccessToken || oldAccessToken !== accessToken) {
-            localStorage.setItem(LS_KEY_ACCESS_TOKEN, accessToken)
-        }
-
-        return accessToken
+        return await requestAccessToken()
     } catch (error) {
+        if (!isLoggedIn()) throw error
         log.warn('Failed to refresh token:', error)
 
         if (!oldAccessToken?.trim()) {
@@ -145,13 +134,11 @@ export async function refreshToken(): Promise<string> {
  * 获取请求认证头信息
  * @async
  * @param {string} [url] - 可选URL参数，用于生成X-Version头
- * @returns 包含Cookie和Authorization的请求头对象
+ * @returns 包含 Authorization 和签名的请求头对象
  */
-export async function getAuth(url?: string): Promise<{ Cooike: string; Authorization: string } & { 'X-Version': string }> {
+export async function getAuth(url?: string): Promise<{ Authorization: string } & { 'X-Version': string }> {
     return prune({
-        Referer: `${window.location.origin}/`,
         Accept: 'application/json',
-        Cooike: unsafeWindow.document.cookie,
         Authorization: isLoggedIn() ? `Bearer ${localStorage.getItem(LS_KEY_ACCESS_TOKEN) ?? (await refreshToken())}` : undefined,
         'X-Version': !isNullOrUndefined(url) && !url.isEmpty() ? await getXVersion(url) : undefined,
         'X-Site': unsafeWindow.location.hostname

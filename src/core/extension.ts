@@ -69,7 +69,7 @@ export const unlimitedFetch = async (
 
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
     const useGM = !usePageFetch && (force || new URL(url).hostname !== unsafeWindow.location.hostname)
-    const execFetch = () => (useGM ? gmFetch(url, init) : originalFetch(input, init))
+    const execFetch = () => (useGM ? gmFetch(url, init) : originalFetch.call(unsafeWindow, input, init))
 
     // 未启用重试：一次请求直接返回
     if (!retry) return execFetch()
@@ -85,7 +85,7 @@ export const unlimitedFetch = async (
         await delay(retryDelay)
         response = await execFetch()
     }
-    await onFail?.(response)
+    if (!okStatus.includes(response.status)) await onFail?.(response)
     return response
 }
 

@@ -5,21 +5,11 @@ import { config } from '../core/config'
 import { unlimitedFetch } from '../core/extension'
 import { createLogger } from '../core/log'
 import { db } from '../core/db'
-import { getAuth, refreshToken } from './auth'
+import { getAuth } from './auth'
+import { authenticatedFetch, readApiJson } from './request'
 
 const log = createLogger('Video')
 import { apiUrl } from '../context/site'
-
-/** 保留 GM 请求的完整认证头，仅在网页 fetch 模式下适配浏览器 CORS 限制。 */
-async function getVideoInfoHeaders(usePageFetch: boolean): Promise<HeadersInit> {
-    const headers = await getAuth()
-    if (!usePageFetch) return headers
-
-    const pageHeaders = new Headers(headers)
-    // API 的 CORS 预检不允许此自定义头；仅网页请求移除，GM 请求仍保留。
-    pageHeaders.delete('Cooike')
-    return pageHeaders
-}
 
 /** 评论分页和嵌套回复沿用视频详情的传输方式，避免同一解析流程混用请求上下文。 */
 async function getCommentData(id: string, usePageFetch: boolean, commentID?: string, page: number = 0): Promise<Iwara.IPage<Iwara.Comment>> {
@@ -29,7 +19,7 @@ async function getCommentData(id: string, usePageFetch: boolean, commentID?: str
         await (
             await unlimitedFetch(
                 apiUrl(`/video/${id}/comments`, query),
-                { headers: await getVideoInfoHeaders(usePageFetch) },
+                { headers: await getAuth() },
                 { usePageFetch }
             )
         ).json()
@@ -69,29 +59,16 @@ export async function parseVideoInfo(info: VideoInfo): Promise<FullVideoInfo | P
             case 'init':
             case 'fail':
             case 'partial':
-            case 'full':
+            case 'full': {
                 log.debug('try parse full source')
-                let sourceResult = (await (
-                    await unlimitedFetch(
-                        apiUrl(`/video/${info.ID}`),
-                        {
-                            headers: await getVideoInfoHeaders(usePageFetch)
-                        },
-                        {
-                            usePageFetch,
-                            retry: true,
-                            maxRetries: 3,
-                            failStatus: [403, 404],
-                            retryDelay: 1000,
-                            onRetry: async () => {
-                                await refreshToken()
-                            },
-                            onFail: async (response) => {
-                                log.debug(`${response.url} Fail, response: ${await response.clone().text()}`)
-                            }
-                        }
-                    )
-                ).json()) as Iwara.IResult
+                const response = await authenticatedFetch(apiUrl(`/video/${info.ID}`), {}, {
+                    usePageFetch,
+                    retry: true,
+                    maxRetries: 3,
+                    failStatus: [403, 404],
+                    retryDelay: 1000
+                })
+                const sourceResult = await readApiJson<Iwara.IResult>(response)
                 if (isNullOrUndefined(sourceResult.id)) {
                     Type = 'fail'
                     const Msg = sourceResult.message ?? stringify(sourceResult)
@@ -108,6 +85,7 @@ export async function parseVideoInfo(info: VideoInfo): Promise<FullVideoInfo | P
                 ID = RAW.id
                 Type = 'full'
                 break
+            }
             default:
                 Type = 'fail'
                 return {
