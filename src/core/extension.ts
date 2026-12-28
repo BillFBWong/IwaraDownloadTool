@@ -45,7 +45,7 @@ export function setNativeRequestMatcher(matcher: (url: URL) => boolean): void {
  *
  * @param retryOptions.force - 强制使用 GM_xmlhttpRequest
  * @param retryOptions.retry - 启用自动重试
- * @param retryOptions.maxRetries - 最大重试次数（默认 3）
+ * @param retryOptions.maxRetries - 最大请求次数（含首次，默认 3）
  * @param retryOptions.retryDelay - 重试间隔毫秒（默认 3000）
  * @param retryOptions.successStatus - 视为成功的状态码（默认 [200,201]）
  * @param retryOptions.failStatus - 视为失败不重试的状态码（默认 [403,404]）
@@ -88,7 +88,7 @@ export const unlimitedFetch = async (
         await delay(retryDelay)
         response = await execFetch()
     }
-    await onFail?.(response)
+    if (!okStatus.includes(response.status)) await onFail?.(response)
     return response
 }
 

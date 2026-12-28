@@ -132,3 +132,28 @@ group.add(new Test('模拟 GM 返回 522、原生返回成功：站点请求默�
     this.assertEqual(new Headers(pageCalls[0].init?.headers).get('Authorization'), 'Bearer access')
     this.assertEqual(gmCalls.length, 1)
 }))
+
+for (const statuses of [[200], [403], [404], [522, 200], [522, 522, 200], [522, 522, 522]]) {
+    group.add(new Test(`重试 ${statuses.join(' → ')}：仅全部失败调用一次 onFail`, 'async', async function () {
+        let calls = 0
+        let retries = 0
+        const failures: number[] = []
+        setFetchMock(async () => {
+            const status = statuses[calls++]
+            if (status === undefined) throw new Error('请求次数超过预设响应数量')
+            return new Response(status === 522 ? '<!DOCTYPE html><title>522</title>' : '{}', { status })
+        })
+        const response = await unlimitedFetch('https://api.iwara.tv/video/test', {}, {
+            retry: true,
+            maxRetries: statuses[0] === 200 ? 1 : 3,
+            retryDelay: 0,
+            onRetry: () => { retries++ },
+            onFail: (result) => { failures.push(result.status) }
+        })
+        this.assertEqual(response.status, statuses[statuses.length - 1])
+        this.assertEqual(calls, statuses.length)
+        this.assertEqual(retries, statuses.length - 1)
+        this.assertEqual(JSON.stringify(failures), statuses.includes(200) ? '[]' : JSON.stringify(statuses.slice(-1)), '成功响应不应触发 onFail；全部失败应只回调一次')
+        this.assertEqual(gmCalls.length, 0)
+    }))
+}

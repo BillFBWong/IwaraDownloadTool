@@ -5,7 +5,8 @@ import { config } from '../core/config'
 import { unlimitedFetch } from '../core/extension'
 import { createLogger } from '../core/log'
 import { db } from '../core/db'
-import { getAuth, refreshToken } from './auth'
+import { getAuth } from './auth'
+import { authenticatedFetch, readApiJson } from './request'
 
 const log = createLogger('Video')
 import { apiUrl } from '../context/site'
@@ -47,28 +48,15 @@ export async function parseVideoInfo(info: VideoInfo): Promise<FullVideoInfo | P
             case 'init':
             case 'fail':
             case 'partial':
-            case 'full':
+            case 'full': {
                 log.debug('try parse full source')
-                let sourceResult = (await (
-                    await unlimitedFetch(
-                        apiUrl(`/video/${info.ID}`),
-                        {
-                            headers: await getAuth()
-                        },
-                        {
-                            retry: true,
-                            maxRetries: 3,
-                            failStatus: [403, 404],
-                            retryDelay: 1000,
-                            onRetry: async () => {
-                                await refreshToken()
-                            },
-                            onFail: async (response) => {
-                                log.debug(`${response.url} Fail, response: ${await response.clone().text()}`)
-                            }
-                        }
-                    )
-                ).json()) as Iwara.IResult
+                const response = await authenticatedFetch(apiUrl(`/video/${info.ID}`), {}, {
+                    retry: true,
+                    maxRetries: 3,
+                    failStatus: [403, 404],
+                    retryDelay: 1000
+                })
+                const sourceResult = await readApiJson<Iwara.IResult>(response)
                 if (isNullOrUndefined(sourceResult.id)) {
                     Type = 'fail'
                     const Msg = sourceResult.message ?? stringify(sourceResult)
@@ -85,6 +73,7 @@ export async function parseVideoInfo(info: VideoInfo): Promise<FullVideoInfo | P
                 ID = RAW.id
                 Type = 'full'
                 break
+            }
             default:
                 Type = 'fail'
                 return {
